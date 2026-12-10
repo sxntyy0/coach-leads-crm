@@ -193,6 +193,33 @@
     }, 2800);
   }
 
+  function showUndoToast(message, onUndo) {
+    const container = $('toastContainer');
+    const el = document.createElement('div');
+    el.className = 'toast toast-undo';
+    const text = document.createElement('span');
+    text.textContent = message;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-undo-btn';
+    btn.textContent = 'Deshacer';
+    btn.addEventListener('click', async () => {
+      el.remove();
+      await onUndo();
+    });
+    el.appendChild(text);
+    el.appendChild(btn);
+    container.appendChild(el);
+    setTimeout(() => {
+      if (el.isConnected) {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(6px)';
+        el.style.transition = 'all 0.2s ease';
+        setTimeout(() => el.remove(), 220);
+      }
+    }, 12000);
+  }
+
   async function copyToClipboard(text, label = 'Copiado al portapapeles') {
     try {
       await navigator.clipboard.writeText(text);
@@ -585,8 +612,12 @@
         if (filterSource && lead.source !== filterSource) return false;
 
         if (q) {
+          const qDigits = q.replace(/\D/g, '');
+          const phoneDigits = (lead.phone || '').replace(/\D/g, '');
           const hay = `${lead.name} ${lead.phone} ${lead.email} ${lead.notes}`.toLowerCase();
-          if (!hay.includes(q)) return false;
+          const textMatch = hay.includes(q);
+          const digitMatch = qDigits.length >= 3 && phoneDigits.includes(qDigits);
+          if (!textMatch && !digitMatch) return false;
         }
         return true;
       })
@@ -1453,6 +1484,7 @@
           : existingLead.notes;
       }
 
+      const previousSnapshot = { ...existingLead };
       const isFuture = new Date(payload.scheduledAt).getTime() > Date.now();
       await updateLead(
         existingLead.id,
@@ -1466,14 +1498,34 @@
           notes: finalNotes,
           callStatus: payload.stage === 'no_llamado' ? 'prioritario' : (isFuture ? 'pendiente' : existingLead.callStatus),
           priorityReminder: payload.stage === 'no_llamado' ? true : (isFuture ? false : existingLead.priorityReminder),
-        },
-        `Perfil existente de ${payload.name} actualizado`
+        }
       );
 
       pendingDuplicateSubmission = null;
       closeModal('duplicatePhoneModal');
       closeModal('leadFormModal');
       renderAll();
+
+      showUndoToast(
+        `Perfil de ${previousSnapshot.name} reemplazado por ${payload.name}`,
+        async () => {
+          await updateLead(
+            previousSnapshot.id,
+            {
+              name: previousSnapshot.name,
+              scheduledAt: previousSnapshot.scheduledAt,
+              phone: previousSnapshot.phone,
+              email: previousSnapshot.email,
+              source: previousSnapshot.source,
+              stage: previousSnapshot.stage,
+              notes: previousSnapshot.notes,
+              callStatus: previousSnapshot.callStatus,
+              priorityReminder: previousSnapshot.priorityReminder,
+            },
+            `Se restauró el perfil original de ${previousSnapshot.name}`
+          );
+        }
+      );
     });
 
     $('btnDupKeepBoth').addEventListener('click', async () => {
