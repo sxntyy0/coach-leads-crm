@@ -260,6 +260,7 @@
               <button type="button" class="btn-inline-tag" id="btnPrefixUS" title="Agregar código +1 de EE. UU.">+1 US</button>
             </div>
             <small class="field-hint">Se formatea automáticamente si ingresas 10 dígitos de EE. UU.</small>
+            <div class="duplicate-inline-warn hidden" id="duplicateInlineWarn"></div>
           </div>
 
           <div class="form-group">
@@ -528,6 +529,40 @@
             <li><strong>iPhone (Safari):</strong> Toca <em>Compartir</em> → <em>"Agregar a pantalla de inicio"</em>, abre la app desde el ícono y activa las notificaciones.</li>
             <li><strong>Alarma infalible (pantalla bloqueada):</strong> En cualquier perfil de lead también tienes el botón <strong>⏰ Alarma Calendario</strong> que guarda un recordatorio nativo 10 minutos antes en el calendario de tu celular o PC.</li>
           </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 6: ADVERTENCIA DE TELÉFONO DUPLICADO
+  ========================================================== -->
+  <div class="modal-backdrop hidden" id="duplicatePhoneModal" role="dialog" aria-modal="true" aria-labelledby="dupModalTitle">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <div>
+          <h2 id="dupModalTitle">⚠️ Número ya registrado</h2>
+          <p class="modal-subtitle">Ya existe un perfil con este mismo número de teléfono.</p>
+        </div>
+        <button type="button" class="icon-close" data-close-modal="duplicatePhoneModal" aria-label="Cerrar">&times;</button>
+      </div>
+      <div class="modal-body dup-modal-body">
+        <div class="dup-existing-card">
+          <span class="dup-tag">Perfil existente</span>
+          <strong id="dupExistingName">—</strong>
+          <div class="dup-meta" id="dupExistingMeta">—</div>
+          <p class="dup-notes" id="dupExistingNotes">—</p>
+        </div>
+
+        <label class="dup-checkbox-row">
+          <input type="checkbox" id="dupKeepNotes" checked />
+          <span>Conservar notas anteriores y sumar las nuevas al reemplazar</span>
+        </label>
+
+        <div class="dup-actions">
+          <button type="button" class="btn btn-primary" id="btnDupReplace">Reemplazar / Actualizar perfil existente</button>
+          <button type="button" class="btn btn-outline" id="btnDupKeepBoth">Guardar como lead nuevo igualmente</button>
+          <button type="button" class="btn btn-ghost" id="btnDupViewExisting">Ver perfil existente</button>
         </div>
       </div>
     </div>

@@ -34,6 +34,7 @@
   let filterSource = '';
   let activeProfileId = null;
   let swRegistration = null;
+  let pendingDuplicateSubmission = null;
 
   // Check-in queue state
   let checkinQueue = [];
@@ -118,6 +119,32 @@
     const digits = (phone || '').replace(/\D/g, '');
     if (digits.length === 10) return '1' + digits;
     return digits;
+  }
+
+  function findDuplicateLeadByPhone(phone, excludeId = '') {
+    const targetDigits = getPhoneDigitsForLink(phone);
+    if (targetDigits.length < 7) return null;
+    return (
+      leads.find((l) => {
+        if (excludeId && l.id === excludeId) return false;
+        return getPhoneDigitsForLink(l.phone) === targetDigits;
+      }) || null
+    );
+  }
+
+  function updateInlineDuplicateWarning() {
+    const warnEl = $('duplicateInlineWarn');
+    if (!warnEl) return;
+    const currentId = $('leadId').value;
+    const dup = findDuplicateLeadByPhone($('leadPhone').value, currentId);
+    if (!dup) {
+      warnEl.classList.add('hidden');
+      warnEl.textContent = '';
+      return;
+    }
+    const stage = STAGE_META[dup.stage] || STAGE_META.decidido;
+    warnEl.textContent = `⚠️ Este número ya pertenece a ${dup.name} (${formatSchedule(dup.scheduledAt)} • ${stage.label}). Al guardar podrás reemplazarlo.`;
+    warnEl.classList.remove('hidden');
   }
 
   function getWhatsAppUrl(lead) {
@@ -749,27 +776,11 @@
     }
 
     openModal('leadFormModal');
+    updateInlineDuplicateWarning();
     setTimeout(() => $('leadName').focus(), 40);
   }
 
-  async function handleLeadFormSubmit(e) {
-    e.preventDefault();
-    const id = $('leadId').value;
-    const name = $('leadName').value.trim();
-    const dateVal = $('leadDate').value;
-    const timeVal = $('leadTime').value;
-    const phone = formatUSPhone($('leadPhone').value);
-    const email = $('leadEmail').value.trim();
-    const source = $('leadSource').value;
-    const stage = $('leadStage').value;
-    const notes = $('leadNotes').value.trim();
-
-    if (!name || !dateVal || !timeVal || !phone) {
-      showToast('Completa los campos obligatorios.');
-      return;
-    }
-
-    const scheduledAt = combineDateTime(dateVal, timeVal);
+  async function saveLeadPayload({ id, name, scheduledAt, phone, email, source, stage, notes }) {
     const saveBtn = $('btnSaveLead');
     saveBtn.disabled = true;
 
@@ -819,6 +830,49 @@
     } finally {
       saveBtn.disabled = false;
     }
+  }
+
+  function openDuplicatePhoneModal(existingLead, payload) {
+    pendingDuplicateSubmission = { existingLead, payload };
+    const stage = STAGE_META[existingLead.stage] || STAGE_META.decidido;
+    const origin = ORIGIN_META[existingLead.source] || ORIGIN_META.otro;
+
+    $('dupExistingName').textContent = existingLead.name;
+    $('dupExistingMeta').textContent = `${existingLead.phone} • ${formatSchedule(existingLead.scheduledAt)} • ${stage.label} • ${origin.label}`;
+    $('dupExistingNotes').textContent = existingLead.notes || 'Sin notas registradas.';
+    $('dupKeepNotes').checked = Boolean(existingLead.notes && payload.notes);
+
+    openModal('duplicatePhoneModal');
+  }
+
+  async function handleLeadFormSubmit(e) {
+    e.preventDefault();
+    const id = $('leadId').value;
+    const name = $('leadName').value.trim();
+    const dateVal = $('leadDate').value;
+    const timeVal = $('leadTime').value;
+    const phone = formatUSPhone($('leadPhone').value);
+    const email = $('leadEmail').value.trim();
+    const source = $('leadSource').value;
+    const stage = $('leadStage').value;
+    const notes = $('leadNotes').value.trim();
+
+    if (!name || !dateVal || !timeVal || !phone) {
+      showToast('Completa los campos obligatorios.');
+      return;
+    }
+
+    const scheduledAt = combineDateTime(dateVal, timeVal);
+    const payload = { id, name, scheduledAt, phone, email, source, stage, notes };
+
+    // Check for duplicate phone number
+    const duplicateLead = findDuplicateLeadByPhone(phone, id);
+    if (duplicateLead) {
+      openDuplicatePhoneModal(duplicateLead, payload);
+      return;
+    }
+
+    await saveLeadPayload(payload);
   }
 
   // =========================================================
@@ -1380,8 +1434,63 @@
       }
       input.focus();
     });
+    $('leadPhone').addEventListener('input', updateInlineDuplicateWarning);
     $('leadPhone').addEventListener('blur', () => {
       $('leadPhone').value = formatUSPhone($('leadPhone').value);
+      updateInlineDuplicateWarning();
+    });
+
+    // Duplicate Phone Modal Actions
+    $('btnDupReplace').addEventListener('click', async () => {
+      if (!pendingDuplicateSubmission) return;
+      const { existingLead, payload } = pendingDuplicateSubmission;
+      const keepOldNotes = $('dupKeepNotes').checked;
+
+      let finalNotes = payload.notes;
+      if (keepOldNotes && existingLead.notes) {
+        finalNotes = payload.notes
+          ? `${existingLead.notes}\n---\n${payload.notes}`
+          : existingLead.notes;
+      }
+
+      const isFuture = new Date(payload.scheduledAt).getTime() > Date.now();
+      await updateLead(
+        existingLead.id,
+        {
+          name: payload.name,
+          scheduledAt: payload.scheduledAt,
+          phone: payload.phone,
+          email: payload.email || existingLead.email,
+          source: payload.source,
+          stage: payload.stage,
+          notes: finalNotes,
+          callStatus: payload.stage === 'no_llamado' ? 'prioritario' : (isFuture ? 'pendiente' : existingLead.callStatus),
+          priorityReminder: payload.stage === 'no_llamado' ? true : (isFuture ? false : existingLead.priorityReminder),
+        },
+        `Perfil existente de ${payload.name} actualizado`
+      );
+
+      pendingDuplicateSubmission = null;
+      closeModal('duplicatePhoneModal');
+      closeModal('leadFormModal');
+      renderAll();
+    });
+
+    $('btnDupKeepBoth').addEventListener('click', async () => {
+      if (!pendingDuplicateSubmission) return;
+      const { payload } = pendingDuplicateSubmission;
+      pendingDuplicateSubmission = null;
+      closeModal('duplicatePhoneModal');
+      await saveLeadPayload(payload);
+    });
+
+    $('btnDupViewExisting').addEventListener('click', () => {
+      if (!pendingDuplicateSubmission) return;
+      const existingId = pendingDuplicateSubmission.existingLead.id;
+      pendingDuplicateSubmission = null;
+      closeModal('duplicatePhoneModal');
+      closeModal('leadFormModal');
+      openProfileModal(existingId);
     });
 
     const handleCardClick = (e) => {
@@ -1543,7 +1652,7 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        ['leadFormModal', 'leadProfileModal', 'backupModal', 'notificationsModal'].forEach((id) => {
+        ['leadFormModal', 'leadProfileModal', 'backupModal', 'notificationsModal', 'duplicatePhoneModal'].forEach((id) => {
           if (!$(id).classList.contains('hidden')) closeModal(id);
         });
       }

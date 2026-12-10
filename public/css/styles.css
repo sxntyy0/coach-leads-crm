@@ -1186,6 +1186,85 @@ html, body {
   gap: 6px;
 }
 
+/* Duplicate Phone Warning UI */
+.duplicate-inline-warn {
+  margin-top: 6px;
+  background: var(--warning-soft);
+  border: 1px solid var(--warning-border);
+  color: #fde68a;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 7px 10px;
+  border-radius: 8px;
+  line-height: 1.4;
+}
+
+.dup-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dup-existing-card {
+  background: var(--surface-subtle);
+  border: 1px solid var(--warning-border);
+  border-left: 4px solid var(--warning);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dup-tag {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #fbbf24;
+}
+
+.dup-existing-card strong {
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.dup-meta {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.dup-notes {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  background: rgba(15, 23, 42, 0.6);
+  padding: 7px 9px;
+  border-radius: 8px;
+}
+
+.dup-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.dup-checkbox-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.dup-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 /* =========================================================
    PROFILE MODAL
 ========================================================= */
