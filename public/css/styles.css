@@ -1187,14 +1187,72 @@ html, body {
 }
 
 /* Duplicate Phone Warning UI */
+.duplicate-big-banner {
+  margin-bottom: 16px;
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.22), rgba(245, 158, 11, 0.18));
+  border: 2px solid #ef4444;
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.14);
+  animation: modalIn 0.16s ease-out;
+}
+
+.dup-banner-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dup-banner-content {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.dup-banner-title {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #fecaca;
+}
+
+.dup-banner-desc {
+  margin: 0;
+  font-size: 0.84rem;
+  color: #fde68a;
+  line-height: 1.4;
+}
+
+.dup-banner-actions {
+  margin-top: 4px;
+  display: flex;
+  gap: 8px;
+}
+
+#leadPhone.input-duplicate {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.28) !important;
+}
+
 .duplicate-inline-warn {
   margin-top: 6px;
-  background: var(--warning-soft);
-  border: 1px solid var(--warning-border);
-  color: #fde68a;
-  font-size: 0.78rem;
-  font-weight: 600;
-  padding: 7px 10px;
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  color: #fecaca;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 8px 10px;
   border-radius: 8px;
   line-height: 1.4;
 }

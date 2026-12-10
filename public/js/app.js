@@ -122,29 +122,59 @@
   }
 
   function findDuplicateLeadByPhone(phone, excludeId = '') {
+    const rawDigits = (phone || '').replace(/\D/g, '');
     const targetDigits = getPhoneDigitsForLink(phone);
-    if (targetDigits.length < 7) return null;
+    if (rawDigits.length < 7) return null;
+    const targetLast10 = rawDigits.length >= 10 ? rawDigits.slice(-10) : '';
+
     return (
       leads.find((l) => {
         if (excludeId && l.id === excludeId) return false;
-        return getPhoneDigitsForLink(l.phone) === targetDigits;
+        const lRaw = (l.phone || '').replace(/\D/g, '');
+        if (!lRaw) return false;
+        if (getPhoneDigitsForLink(l.phone) === targetDigits) return true;
+        if (targetLast10 && lRaw.length >= 10 && lRaw.slice(-10) === targetLast10) return true;
+        return false;
       }) || null
     );
   }
 
+  let currentInlineDupId = null;
+
   function updateInlineDuplicateWarning() {
     const warnEl = $('duplicateInlineWarn');
-    if (!warnEl) return;
+    const bigBanner = $('duplicateBigBanner');
+    const phoneInput = $('leadPhone');
+    const saveBtn = $('btnSaveLead');
+    const isEditing = Boolean($('leadId').value);
+    if (!warnEl || !bigBanner) return;
+
     const currentId = $('leadId').value;
-    const dup = findDuplicateLeadByPhone($('leadPhone').value, currentId);
+    const dup = findDuplicateLeadByPhone(phoneInput.value, currentId);
+
     if (!dup) {
+      currentInlineDupId = null;
       warnEl.classList.add('hidden');
       warnEl.textContent = '';
+      bigBanner.classList.add('hidden');
+      phoneInput.classList.remove('input-duplicate');
+      saveBtn.textContent = isEditing ? 'Guardar Cambios' : 'Guardar Perfil';
       return;
     }
+
+    currentInlineDupId = dup.id;
     const stage = STAGE_META[dup.stage] || STAGE_META.decidido;
-    warnEl.textContent = `⚠️ Este número ya pertenece a ${dup.name} (${formatSchedule(dup.scheduledAt)} • ${stage.label}). Al guardar podrás reemplazarlo.`;
+    const origin = ORIGIN_META[dup.source] || ORIGIN_META.otro;
+
+    $('dupBannerDesc').textContent =
+      `Ya existe "${dup.name}" con este número (${dup.phone}) — Agendado: ${formatSchedule(dup.scheduledAt)} • ${stage.label} • ${origin.label}. Si continúas, podrás elegir si reemplazarlo o conservar ambos.`;
+    bigBanner.classList.remove('hidden');
+
+    warnEl.textContent = `🚨 Número repetido: ya pertenece a ${dup.name} (${stage.label}).`;
     warnEl.classList.remove('hidden');
+
+    phoneInput.classList.add('input-duplicate');
+    saveBtn.textContent = '⚠️ Número duplicado — Revisar al guardar';
   }
 
   function getWhatsAppUrl(lead) {
@@ -616,7 +646,12 @@
           const phoneDigits = (lead.phone || '').replace(/\D/g, '');
           const hay = `${lead.name} ${lead.phone} ${lead.email} ${lead.notes}`.toLowerCase();
           const textMatch = hay.includes(q);
-          const digitMatch = qDigits.length >= 3 && phoneDigits.includes(qDigits);
+          const digitMatch =
+            qDigits.length >= 3 &&
+            (phoneDigits.includes(qDigits) ||
+              (qDigits.length >= 10 &&
+                phoneDigits.length >= 10 &&
+                phoneDigits.slice(-10) === qDigits.slice(-10)));
           if (!textMatch && !digitMatch) return false;
         }
         return true;
@@ -1469,6 +1504,12 @@
     $('leadPhone').addEventListener('blur', () => {
       $('leadPhone').value = formatUSPhone($('leadPhone').value);
       updateInlineDuplicateWarning();
+    });
+    $('btnBannerOpenExisting').addEventListener('click', () => {
+      if (!currentInlineDupId) return;
+      const targetId = currentInlineDupId;
+      closeModal('leadFormModal');
+      openProfileModal(targetId);
     });
 
     // Duplicate Phone Modal Actions

@@ -180,7 +180,7 @@
         <div class="filters-row">
           <div class="search-box">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input type="search" id="searchInput" placeholder="Buscar por nombre, teléfono, correo o notas..." />
+            <input type="search" id="searchInput" placeholder="Buscar por nombre, teléfono (ej. 8303194352), correo o notas..." />
           </div>
 
           <select id="filterStage" class="select-control" aria-label="Filtrar por etapa">
@@ -236,6 +236,18 @@
 
       <form id="leadForm" class="modal-body">
         <input type="hidden" id="leadId" />
+
+        <!-- Big impossible-to-miss duplicate warning banner -->
+        <div class="duplicate-big-banner hidden" id="duplicateBigBanner" role="alert">
+          <div class="dup-banner-icon" aria-hidden="true">!</div>
+          <div class="dup-banner-content">
+            <strong class="dup-banner-title">¡ATENCIÓN! Este número ya está registrado</strong>
+            <p class="dup-banner-desc" id="dupBannerDesc">—</p>
+            <div class="dup-banner-actions">
+              <button type="button" class="btn btn-warning btn-xs" id="btnBannerOpenExisting">Ver perfil existente</button>
+            </div>
+          </div>
+        </div>
 
         <div class="form-grid">
           <div class="form-group form-span-2">
