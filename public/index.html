@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LeadFlow Coach — Agenda y Seguimiento de Leads</title>
+  <meta name="description" content="Aplicación para agendar, gestionar y dar seguimiento inteligente a los leads de tu coach." />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar / Top Navigation -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+              <circle cx="9" cy="7" r="4"/>
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="brand-title">LeadFlow <span>Coach</span></h1>
+            <p class="brand-subtitle" id="todayDateLabel">Agenda de leads</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button type="button" class="sync-pill" id="btnSyncCloud" title="Actualizar leads desde la nube">
+            <span class="sync-dot" id="syncDot"></span>
+            <span id="syncLabel" class="hide-mobile">Conectando...</span>
+          </button>
+
+          <button type="button" class="btn btn-ghost btn-sm" id="btnCheckinNow" title="Revisar llamadas vencidas pendientes">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+            </svg>
+            <span>Revisar vencidos</span>
+            <span class="badge-pill badge-danger hidden" id="overdueBadgeCount">0</span>
+          </button>
+
+          <button type="button" class="btn btn-ghost btn-sm" id="btnExportImport" title="Respaldo de datos">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span class="hide-mobile">Respaldo</span>
+          </button>
+
+          <button type="button" class="btn btn-primary" id="btnNewLead">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"/>
+              <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            <span>Nuevo Lead</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- Demo Banner (only visible if sample data is present) -->
+      <div class="demo-banner hidden" id="demoBanner">
+        <div class="demo-banner-text">
+          <strong>Modo ejemplo activo:</strong> Cargamos leads de demostración para que pruebes el recordatorio automático de llamadas vencidas.
+        </div>
+        <button type="button" class="btn btn-sm btn-outline" id="btnClearDemo">Borrar ejemplos y empezar de cero</button>
+      </div>
+
+      <!-- Overdue Unreviewed Banner (if user postponed check-in modal) -->
+      <div class="overdue-alert-bar hidden" id="overdueAlertBar">
+        <div class="overdue-alert-left">
+          <span class="pulse-dot"></span>
+          <span id="overdueAlertText">Tienes llamadas cuya hora ya pasó sin confirmar.</span>
+        </div>
+        <button type="button" class="btn btn-sm btn-danger" id="btnOpenCheckinFromBar">Responder ahora</button>
+      </div>
+
+      <!-- KPI Summary Cards -->
+      <section class="kpi-grid" aria-label="Resumen de leads">
+        <button type="button" class="kpi-card" data-quick-filter="today">
+          <div class="kpi-icon kpi-icon-indigo">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          </div>
+          <div class="kpi-body">
+            <span class="kpi-label">Agenda de hoy</span>
+            <strong class="kpi-value" id="kpiToday">0</strong>
+          </div>
+        </button>
+
+        <button type="button" class="kpi-card kpi-card-priority" data-quick-filter="priority">
+          <div class="kpi-icon kpi-icon-amber">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          </div>
+          <div class="kpi-body">
+            <span class="kpi-label">Recordatorios prioritarios</span>
+            <strong class="kpi-value" id="kpiPriority">0</strong>
+          </div>
+        </button>
+
+        <button type="button" class="kpi-card" data-quick-filter="hot">
+          <div class="kpi-icon kpi-icon-emerald">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          </div>
+          <div class="kpi-body">
+            <span class="kpi-label">Decididos / Entusiasmados</span>
+            <strong class="kpi-value" id="kpiHot">0</strong>
+          </div>
+        </button>
+
+        <button type="button" class="kpi-card" data-quick-filter="completed">
+          <div class="kpi-icon kpi-icon-sky">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          </div>
+          <div class="kpi-body">
+            <span class="kpi-label">Hablados / Contactados</span>
+            <strong class="kpi-value" id="kpiCompleted">0</strong>
+          </div>
+        </button>
+      </section>
+
+      <!-- Priority Reminders Section (Pinned at top when non-empty) -->
+      <section class="priority-section hidden" id="prioritySection" aria-label="Recordatorios prioritarios por reagendar">
+        <div class="priority-header">
+          <div class="priority-title-wrap">
+            <span class="priority-flame" aria-hidden="true">!</span>
+            <div>
+              <h2>Recordatorios Prioritarios — Por Reagendar</h2>
+              <p>Leads con los que no se logró hablar a la hora acordada. Escríbeles para acordar una nueva hora.</p>
+            </div>
+          </div>
+          <span class="priority-count-pill" id="prioritySectionCount">0 pendientes</span>
+        </div>
+        <div class="priority-grid" id="priorityGrid"></div>
+      </section>
+
+      <!-- Controls: Tabs, Search & Filters -->
+      <section class="controls-bar">
+        <div class="view-tabs" role="tablist">
+          <button type="button" class="tab-btn active" data-tab="all" role="tab">Todos</button>
+          <button type="button" class="tab-btn" data-tab="today" role="tab">Hoy</button>
+          <button type="button" class="tab-btn" data-tab="pending" role="tab">Pendientes</button>
+          <button type="button" class="tab-btn" data-tab="priority" role="tab">Prioritarios</button>
+          <button type="button" class="tab-btn" data-tab="completed" role="tab">Hablados</button>
+        </div>
+
+        <div class="filters-row">
+          <div class="search-box">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="searchInput" placeholder="Buscar por nombre, teléfono, correo o notas..." />
+          </div>
+
+          <select id="filterStage" class="select-control" aria-label="Filtrar por etapa">
+            <option value="">Todas las etapas</option>
+            <option value="decidido">Decidido</option>
+            <option value="entusiasmado">Entusiasmado</option>
+            <option value="seguimiento">Seguimiento</option>
+            <option value="recordatorio">Recordatorio</option>
+            <option value="no_llamado">No se pudo llamar</option>
+          </select>
+
+          <select id="filterSource" class="select-control" aria-label="Filtrar por origen">
+            <option value="">Todos los orígenes</option>
+            <option value="ads">Ads</option>
+            <option value="whatsapp">WhatsApp</option>
+            <option value="instagram">Instagram</option>
+            <option value="otro">Otro</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- Leads List / Grid -->
+      <section class="leads-section">
+        <div class="leads-list-header">
+          <h2 id="listTitle">Todos los Leads</h2>
+          <span class="leads-counter" id="leadsCounter">0 perfiles</span>
+        </div>
+
+        <div class="leads-grid" id="leadsGrid"></div>
+
+        <div class="empty-state hidden" id="emptyState">
+          <div class="empty-icon">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          </div>
+          <h3>No hay leads en esta vista</h3>
+          <p>Crea un nuevo perfil de contacto o cambia los filtros para ver otros leads.</p>
+          <button type="button" class="btn btn-primary" id="btnEmptyNewLead">+ Crear primer lead</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- =========================================================
+       MODAL 1: CREAR / EDITAR PERFIL DE LEAD
+  ========================================================== -->
+  <div class="modal-backdrop hidden" id="leadFormModal" role="dialog" aria-modal="true" aria-labelledby="leadFormTitle">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="leadFormTitle">Nuevo Perfil de Lead</h2>
+          <p class="modal-subtitle">Registra los datos del contacto y la hora acordada para la llamada.</p>
+        </div>
+        <button type="button" class="icon-close" data-close-modal="leadFormModal" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <form id="leadForm" class="modal-body">
+        <input type="hidden" id="leadId" />
+
+        <div class="form-grid">
+          <div class="form-group form-span-2">
+            <label for="leadName">Nombre completo <span class="req">*</span></label>
+            <input type="text" id="leadName" required placeholder="Ej. Marcus Johnson" autocomplete="off" />
+          </div>
+
+          <div class="form-group">
+            <label for="leadDate">Fecha agendada <span class="req">*</span></label>
+            <input type="date" id="leadDate" required />
+          </div>
+
+          <div class="form-group">
+            <label for="leadTime">Hora agendada <span class="req">*</span></label>
+            <input type="time" id="leadTime" required />
+          </div>
+
+          <div class="form-group">
+            <label for="leadPhone">Teléfono completo (US / Internacional) <span class="req">*</span></label>
+            <div class="phone-input-wrap">
+              <input type="tel" id="leadPhone" required placeholder="+1 (305) 555-0194" autocomplete="off" />
+              <button type="button" class="btn-inline-tag" id="btnPrefixUS" title="Agregar código +1 de EE. UU.">+1 US</button>
+            </div>
+            <small class="field-hint">Se formatea automáticamente si ingresas 10 dígitos de EE. UU.</small>
+          </div>
+
+          <div class="form-group">
+            <label for="leadEmail">Correo electrónico</label>
+            <input type="email" id="leadEmail" placeholder="marcus.j@gmail.com" autocomplete="off" />
+          </div>
+
+          <div class="form-group">
+            <label for="leadSource">Origen <span class="req">*</span></label>
+            <select id="leadSource" required>
+              <option value="ads">Ads (Anuncios)</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="instagram">Instagram</option>
+              <option value="otro">Otro / Referido</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="leadStage">Etapa actual <span class="req">*</span></label>
+            <select id="leadStage" required>
+              <option value="entusiasmado">Entusiasmado</option>
+              <option value="decidido">Decidido</option>
+              <option value="seguimiento">Seguimiento</option>
+              <option value="recordatorio">Recordatorio</option>
+              <option value="no_llamado">No se pudo llamar a la hora acordada</option>
+            </select>
+          </div>
+
+          <div class="form-group form-span-2">
+            <label for="leadNotes">Notas e intereses del contacto</label>
+            <textarea id="leadNotes" rows="4" placeholder="Escribe qué le interesa, su situación actual, objeciones o algún dato clave de la conversación..."></textarea>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="leadFormModal">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="btnSaveLead">Guardar Perfil</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 2: PERFIL DETALLADO DEL LEAD (VIEW / QUICK ACTIONS)
+  ========================================================== -->
+  <div class="modal-backdrop hidden" id="leadProfileModal" role="dialog" aria-modal="true" aria-labelledby="profileLeadName">
+    <div class="modal-card modal-lg">
+      <div class="modal-header profile-modal-header">
+        <div class="profile-header-identity">
+          <div class="avatar-lg" id="profileAvatar">MJ</div>
+          <div>
+            <div class="profile-name-row">
+              <h2 id="profileLeadName">Nombre del Lead</h2>
+              <span class="priority-pill hidden" id="profilePriorityPill">Recordatorio Prioritario</span>
+            </div>
+            <div class="profile-badges" id="profileBadges"></div>
+          </div>
+        </div>
+        <button type="button" class="icon-close" data-close-modal="leadProfileModal" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <div class="modal-body profile-body">
+        <div class="profile-quick-bar">
+          <a href="#" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm" id="profileWaLink">
+            WhatsApp
+          </a>
+          <a href="#" class="btn btn-outline btn-sm" id="profileTelLink">
+            Llamar
+          </a>
+          <button type="button" class="btn btn-outline btn-sm" id="profileCopyPhone">
+            Copiar teléfono
+          </button>
+          <button type="button" class="btn btn-outline btn-sm" id="profileEditBtn">
+            Editar perfil
+          </button>
+        </div>
+
+        <div class="profile-info-grid">
+          <div class="info-tile">
+            <span class="info-label">Hora agendada</span>
+            <strong id="profileScheduleText">—</strong>
+            <span class="info-sub" id="profileCallStatusText">—</span>
+          </div>
+          <div class="info-tile">
+            <span class="info-label">Teléfono</span>
+            <strong id="profilePhoneText">—</strong>
+          </div>
+          <div class="info-tile">
+            <span class="info-label">Correo</span>
+            <strong id="profileEmailText">—</strong>
+          </div>
+          <div class="info-tile">
+            <span class="info-label">Origen</span>
+            <strong id="profileSourceText">—</strong>
+          </div>
+        </div>
+
+        <!-- Quick Stage & Status Controls -->
+        <div class="profile-control-box">
+          <div class="control-row">
+            <label for="profileQuickStage">Cambiar etapa rápidamente:</label>
+            <select id="profileQuickStage" class="select-control">
+              <option value="decidido">Decidido</option>
+              <option value="entusiasmado">Entusiasmado</option>
+              <option value="seguimiento">Seguimiento</option>
+              <option value="recordatorio">Recordatorio</option>
+              <option value="no_llamado">No se pudo llamar a la hora acordada</option>
+            </select>
+          </div>
+
+          <div class="control-actions-row">
+            <button type="button" class="btn btn-success btn-sm" id="profileMarkSpoken">Marcar como hablado</button>
+            <button type="button" class="btn btn-warning btn-sm" id="profileMarkPriority">Pasar a Recordatorio Prioritario</button>
+            <button type="button" class="btn btn-outline btn-sm" id="profileToggleReschedule">Reagendar hora</button>
+          </div>
+
+          <div class="inline-reschedule hidden" id="profileRescheduleBox">
+            <input type="date" id="profileRescheduleDate" />
+            <input type="time" id="profileRescheduleTime" />
+            <button type="button" class="btn btn-primary btn-sm" id="profileSaveReschedule">Guardar nueva hora</button>
+          </div>
+        </div>
+
+        <!-- Notes Quick Editor -->
+        <div class="profile-notes-box">
+          <div class="notes-header">
+            <label for="profileNotesArea">Notas / Lo que le interesa</label>
+            <span class="saved-indicator hidden" id="notesSavedIndicator">Guardado</span>
+          </div>
+          <textarea id="profileNotesArea" rows="4" placeholder="Agrega notas sobre este contacto..."></textarea>
+          <div class="notes-footer">
+            <button type="button" class="btn btn-primary btn-sm" id="profileSaveNotes">Guardar notas</button>
+          </div>
+        </div>
+
+        <div class="profile-danger-zone">
+          <button type="button" class="btn btn-danger-ghost btn-sm" id="profileDeleteBtn">Eliminar contacto</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 3: CHECK-IN INTELIGENTE DE LLAMADAS VENCIDAS
+       "¿Lograste hablar con [Nombre]?"
+  ========================================================== -->
+  <div class="modal-backdrop hidden" id="checkinModal" role="dialog" aria-modal="true" aria-labelledby="checkinQuestion">
+    <div class="modal-card modal-checkin">
+      <div class="checkin-top-bar">
+        <span class="checkin-step-pill" id="checkinStepPill">Pendiente 1 de 2</span>
+        <button type="button" class="icon-close" id="btnDismissCheckin" aria-label="Posponer revisión">&times;</button>
+      </div>
+
+      <div class="modal-body checkin-body">
+        <div class="checkin-icon-ring">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+          </svg>
+        </div>
+
+        <h2 class="checkin-question" id="checkinQuestion">¿Lograste hablar con Marcus Johnson?</h2>
+        <p class="checkin-sub" id="checkinScheduledInfo">Tenía llamada agendada hoy a las 4:00 PM</p>
+
+        <div class="checkin-lead-summary">
+          <div class="checkin-lead-meta">
+            <span id="checkinPhone">+1 (305) 555-0194</span>
+            <span class="dot-sep">•</span>
+            <span id="checkinOrigin">Instagram</span>
+            <span class="dot-sep">•</span>
+            <span id="checkinStage">Entusiasmado</span>
+          </div>
+          <p class="checkin-notes-preview" id="checkinNotesPreview">Interesado en mentoría 1 a 1.</p>
+          <div class="checkin-quick-contact">
+            <a href="#" target="_blank" rel="noopener" class="btn btn-whatsapp btn-xs" id="checkinWaBtn">Escribir por WhatsApp</a>
+            <button type="button" class="btn btn-outline btn-xs" id="checkinCopyBtn">Copiar número</button>
+          </div>
+        </div>
+
+        <!-- Optional note or stage update -->
+        <div class="checkin-note-input">
+          <label for="checkinQuickNote">Nota rápida (opcional):</label>
+          <input type="text" id="checkinQuickNote" placeholder="Ej. No contestó, le escribí por WhatsApp para mañana..." />
+        </div>
+
+        <!-- Primary Decision Buttons -->
+        <div class="checkin-actions">
+          <button type="button" class="checkin-choice choice-priority" id="btnCheckinPriority">
+            <div class="choice-title">No pude hablar — Dejar en Recordatorio Prioritario</div>
+            <div class="choice-desc">Queda fijado arriba con alerta importante mientras le escribes para agendar nueva hora.</div>
+          </button>
+
+          <button type="button" class="checkin-choice choice-success" id="btnCheckinSpoken">
+            <div class="choice-title">Sí, logré hablar con este lead</div>
+            <div class="choice-desc">Marca la llamada como completada y actualiza su seguimiento.</div>
+          </button>
+
+          <button type="button" class="checkin-choice choice-reschedule" id="btnCheckinShowReschedule">
+            <div class="choice-title">Ya tengo nueva hora — Reagendar ahora</div>
+            <div class="choice-desc">Cambia directamente la fecha y hora para volver a agendarlo.</div>
+          </button>
+        </div>
+
+        <!-- Inline Reschedule Panel inside Check-in -->
+        <div class="checkin-reschedule-panel hidden" id="checkinReschedulePanel">
+          <div class="reschedule-inputs">
+            <input type="date" id="checkinNewDate" />
+            <input type="time" id="checkinNewTime" />
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btnCheckinConfirmReschedule">Confirmar nueva hora y seguir</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 4: RESPALDO (EXPORTAR / IMPORTAR JSON)
+  ========================================================== -->
+  <div class="modal-backdrop hidden" id="backupModal" role="dialog" aria-modal="true" aria-labelledby="backupTitle">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2 id="backupTitle">Respaldo de Leads</h2>
+        <button type="button" class="icon-close" data-close-modal="backupModal" aria-label="Cerrar">&times;</button>
+      </div>
+      <div class="modal-body backup-body">
+        <p id="backupDescText">Tus leads se guardan automáticamente en la base de datos en la nube para que tú, tu jefe y tu equipo siempre vean los mismos datos. También puedes descargar un respaldo o importar leads.</p>
+        <div class="backup-actions">
+          <button type="button" class="btn btn-primary" id="btnExportJson">Descargar respaldo (.json)</button>
+          <label class="btn btn-outline file-upload-label">
+            Importar respaldo (.json)
+            <input type="file" id="inputImportJson" accept="application/json" hidden />
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="js/app.js"></script>
+</body>
+</html>

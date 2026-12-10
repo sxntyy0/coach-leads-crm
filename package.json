@@ -1,0 +1,11 @@
+{
+  "name": "coach-leads-crm",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Agenda y CRM compartido de leads para coach con base de datos en Netlify",
+  "dependencies": {
+    "@netlify/database": "latest",
+    "@netlify/functions": "latest"
+  }
+}
