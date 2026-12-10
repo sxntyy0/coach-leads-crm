@@ -3,14 +3,18 @@
 
   const STORAGE_KEY = 'leadflow_coach_leads_v1';
   const DEMO_FLAG_KEY = 'leadflow_coach_demo_active_v1';
+  const NOTIFIED_STORAGE_KEY = 'leadflow_notified_keys_v1';
   const API_BASE = '/api/leads';
+  const NOTIFY_MINUTES_BEFORE = 10;
 
   const STAGE_META = {
-    decidido:     { label: 'Decidido',                 css: 'stage-decidido' },
-    entusiasmado: { label: 'Entusiasmado',             css: 'stage-entusiasmado' },
-    seguimiento:  { label: 'Seguimiento',              css: 'stage-seguimiento' },
-    recordatorio: { label: 'Recordatorio',             css: 'stage-recordatorio' },
-    no_llamado:   { label: 'No se pudo llamar',        css: 'stage-no_llamado' },
+    decidido:     { label: 'Decidido',          css: 'stage-decidido' },
+    enero:        { label: '❄ Enero',           css: 'stage-enero' },
+    no_llamado:   { label: 'No se pudo llamar', css: 'stage-no_llamado' },
+    // Compatibilidad con leads antiguos si existieran en la BD
+    entusiasmado: { label: 'Decidido',          css: 'stage-decidido' },
+    seguimiento:  { label: 'Seguimiento',       css: 'stage-seguimiento' },
+    recordatorio: { label: 'No se pudo llamar', css: 'stage-no_llamado' },
   };
 
   const ORIGIN_META = {
@@ -29,6 +33,7 @@
   let filterStage = '';
   let filterSource = '';
   let activeProfileId = null;
+  let swRegistration = null;
 
   // Check-in queue state
   let checkinQueue = [];
@@ -237,7 +242,7 @@
         email: 'emily.carter.fit@outlook.com',
         phone: '+1 (512) 555-0198',
         source: 'instagram',
-        stage: 'entusiasmado',
+        stage: 'decidido',
         callStatus: 'pendiente',
         priorityReminder: false,
         notes: 'Llegó por DM de Instagram preguntando por mentoría 1 a 1. Vive en Austin, TX. Le interesa empezar este mes.',
@@ -251,7 +256,7 @@
         email: 'dbrooks.tx@gmail.com',
         phone: '+1 (404) 555-0175',
         source: 'whatsapp',
-        stage: 'seguimiento',
+        stage: 'no_llamado',
         callStatus: 'pendiente',
         priorityReminder: false,
         notes: 'Comentó que quería consultar el horario con su esposa antes de confirmar. Muy buen perfil.',
@@ -265,7 +270,7 @@
         email: 'sophia.ramirez@icloud.com',
         phone: '+1 (786) 555-0133',
         source: 'ads',
-        stage: 'entusiasmado',
+        stage: 'enero',
         callStatus: 'pendiente',
         priorityReminder: false,
         notes: 'Vio el anuncio en Facebook sobre coaching online. Pidió llamada para resolver dudas de inversión y horarios.',
@@ -466,17 +471,23 @@
     const now = new Date();
     const todayCount = leads.filter((l) => isSameDay(new Date(l.scheduledAt), now)).length;
     const priorityCount = leads.filter((l) => l.priorityReminder || l.callStatus === 'prioritario').length;
-    const hotCount = leads.filter((l) => l.stage === 'decidido' || l.stage === 'entusiasmado').length;
+    const eneroCount = leads.filter((l) => l.stage === 'enero').length;
+    const decididoCount = leads.filter((l) => l.stage === 'decidido').length;
     const completedCount = leads.filter((l) => l.callStatus === 'completada').length;
 
     $('kpiToday').textContent = todayCount;
     $('kpiPriority').textContent = priorityCount;
-    $('kpiHot').textContent = hotCount;
+    $('kpiEnero').textContent = eneroCount;
+    $('kpiHot').textContent = decididoCount;
     $('kpiCompleted').textContent = completedCount;
 
     const priorityKpiCard = document.querySelector('.kpi-card-priority');
     if (priorityKpiCard) {
       priorityKpiCard.classList.toggle('has-items', priorityCount > 0);
+    }
+    const eneroKpiCard = document.querySelector('.kpi-card-enero');
+    if (eneroKpiCard) {
+      eneroKpiCard.classList.toggle('has-items', eneroCount > 0);
     }
   }
 
@@ -538,6 +549,7 @@
     return leads
       .filter((lead) => {
         if (activeTab === 'today' && !isSameDay(new Date(lead.scheduledAt), now)) return false;
+        if (activeTab === 'enero' && lead.stage !== 'enero') return false;
         if (activeTab === 'pending' && lead.callStatus !== 'pendiente') return false;
         if (activeTab === 'priority' && !(lead.priorityReminder || lead.callStatus === 'prioritario')) return false;
         if (activeTab === 'completed' && lead.callStatus !== 'completada') return false;
@@ -573,6 +585,7 @@
     const tabTitles = {
       all: 'Todos los Leads',
       today: 'Agenda de Hoy',
+      enero: '❄ Lista Especial de Enero (Entrenan en Enero)',
       pending: 'Llamadas Pendientes',
       priority: 'Recordatorios Prioritarios',
       completed: 'Leads Hablados / Contactados',
@@ -592,11 +605,12 @@
 
     grid.innerHTML = filtered
       .map((lead) => {
-        const stage = STAGE_META[lead.stage] || STAGE_META.seguimiento;
+        const stage = STAGE_META[lead.stage] || STAGE_META.decidido;
         const origin = ORIGIN_META[lead.source] || ORIGIN_META.otro;
         const overdue = isLeadOverduePending(lead);
         const isPriority = lead.priorityReminder || lead.callStatus === 'prioritario';
         const isCompleted = lead.callStatus === 'completada';
+        const isEnero = lead.stage === 'enero';
         const isToday = isSameDay(new Date(lead.scheduledAt), now);
 
         let scheduleClass = '';
@@ -614,6 +628,7 @@
         const cardClasses = [
           'lead-card',
           isPriority ? 'is-priority' : '',
+          isEnero ? 'is-enero' : '',
           overdue ? 'is-overdue' : '',
           isCompleted ? 'is-completed' : '',
         ]
@@ -715,8 +730,10 @@
       $('leadPhone').value = lead.phone;
       $('leadEmail').value = lead.email || '';
       $('leadSource').value = lead.source || 'ads';
-      $('leadStage').value = lead.stage || 'entusiasmado';
+      const validStages = ['decidido', 'enero', 'no_llamado'];
+      $('leadStage').value = validStages.includes(lead.stage) ? lead.stage : 'decidido';
       $('leadNotes').value = lead.notes || '';
+      $('btnQuickJanDate').classList.toggle('hidden', $('leadStage').value !== 'enero');
     } else {
       $('leadFormTitle').textContent = 'Nuevo Perfil de Lead';
       $('btnSaveLead').textContent = 'Guardar Perfil';
@@ -727,7 +744,8 @@
       $('leadDate').value = toLocalDateInput(nextHour);
       $('leadTime').value = toLocalTimeInput(nextHour);
       $('leadSource').value = 'instagram';
-      $('leadStage').value = 'entusiasmado';
+      $('leadStage').value = activeTab === 'enero' ? 'enero' : 'decidido';
+      $('btnQuickJanDate').classList.toggle('hidden', $('leadStage').value !== 'enero');
     }
 
     openModal('leadFormModal');
@@ -811,7 +829,7 @@
     if (!lead) return;
     activeProfileId = leadId;
 
-    const stage = STAGE_META[lead.stage] || STAGE_META.seguimiento;
+    const stage = STAGE_META[lead.stage] || STAGE_META.decidido;
     const origin = ORIGIN_META[lead.source] || ORIGIN_META.otro;
     const isPriority = lead.priorityReminder || lead.callStatus === 'prioritario';
 
@@ -839,7 +857,8 @@
     $('profileEmailText').textContent = lead.email || 'No registrado';
     $('profileSourceText').textContent = origin.label;
 
-    $('profileQuickStage').value = lead.stage;
+    const validStages = ['decidido', 'enero', 'no_llamado'];
+    $('profileQuickStage').value = validStages.includes(lead.stage) ? lead.stage : 'decidido';
     $('profileNotesArea').value = lead.notes || '';
     $('notesSavedIndicator').classList.add('hidden');
 
@@ -882,7 +901,7 @@
     while (checkinIndex < checkinQueue.length) {
       const lead = leads.find((l) => l.id === checkinQueue[checkinIndex]);
       if (lead && isLeadOverduePending(lead)) {
-        const stage = STAGE_META[lead.stage] || STAGE_META.seguimiento;
+        const stage = STAGE_META[lead.stage] || STAGE_META.decidido;
         const origin = ORIGIN_META[lead.source] || ORIGIN_META.otro;
 
         $('checkinStepPill').textContent = `Pendiente ${checkinIndex + 1} de ${checkinQueue.length}`;
@@ -964,13 +983,249 @@
         scheduledAt: newIso,
         callStatus: 'pendiente',
         priorityReminder: false,
-        stage: lead.stage === 'no_llamado' ? 'recordatorio' : lead.stage,
+        stage: lead.stage === 'no_llamado' ? 'decidido' : lead.stage,
         notes: updatedNotes,
       });
       showToast(`${lead.name} reagendado para ${formatSchedule(newIso)}`);
       checkinIndex++;
       showCurrentCheckinItem();
     }
+  }
+
+  // =========================================================
+  // NOTIFICATIONS 10 MIN BEFORE (PC + PHONE PWA) & ICS ALARM
+  // =========================================================
+  function getNotifiedKeys() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(NOTIFIED_STORAGE_KEY) || '[]');
+      return new Set(Array.isArray(parsed) ? parsed : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function markNotifiedKey(key) {
+    const set = getNotifiedKeys();
+    set.add(key);
+    const arr = Array.from(set).slice(-200);
+    try {
+      localStorage.setItem(NOTIFIED_STORAGE_KEY, JSON.stringify(arr));
+    } catch {
+      // Ignore
+    }
+  }
+
+  function playNotificationSound() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const notes = [880, 1174.66]; // A5 -> D6 chime
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+        gain.gain.setValueAtTime(0.0001, now + idx * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.14 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.32);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.14);
+        osc.stop(now + idx * 0.14 + 0.34);
+      });
+    } catch {
+      // Audio might be blocked before user interaction
+    }
+  }
+
+  async function registerServiceWorker() {
+    if (!('serviceWorker' in navigator) || window.location.protocol === 'file:') return;
+    try {
+      swRegistration = await navigator.serviceWorker.register('/sw.js');
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data && event.data.type === 'OPEN_LEAD_PROFILE' && event.data.leadId) {
+          openProfileModal(event.data.leadId);
+        }
+      });
+    } catch {
+      // Service worker optional fallback
+    }
+  }
+
+  function updateNotificationUI() {
+    const supported = 'Notification' in window;
+    const perm = supported ? Notification.permission : 'unsupported';
+    const dot = $('notifActiveDot');
+    const card = $('notifStatusCard');
+    const title = $('notifStatusTitle');
+    const desc = $('notifStatusDesc');
+    const btnEnable = $('btnEnableNotifications');
+
+    card.classList.remove('is-enabled', 'is-denied');
+
+    if (!supported) {
+      dot.classList.add('hidden');
+      card.classList.add('is-denied');
+      title.textContent = 'Estado: Navegador sin soporte directo';
+      desc.textContent = 'En iPhone recuerda abrir la página con "Agregar a pantalla de inicio" o usar el botón ⏰ Alarma Calendario en cada lead.';
+      btnEnable.classList.add('hidden');
+      return;
+    }
+
+    if (perm === 'granted') {
+      dot.classList.remove('hidden');
+      card.classList.add('is-enabled');
+      title.textContent = 'Estado: Activadas en este dispositivo ✓';
+      desc.textContent = 'Te avisaremos automáticamente 10 minutos antes de cada lead agendado (con sonido y notificación nativa).';
+      btnEnable.classList.add('hidden');
+    } else if (perm === 'denied') {
+      dot.classList.add('hidden');
+      card.classList.add('is-denied');
+      title.textContent = 'Estado: Bloqueadas por el navegador';
+      desc.textContent = 'Habilita las notificaciones para este sitio en el candado de la barra de direcciones (o ajustes del navegador) y recarga.';
+      btnEnable.classList.remove('hidden');
+    } else {
+      dot.classList.add('hidden');
+      title.textContent = 'Estado: Pendiente de activar';
+      desc.textContent = 'Actívalas para recibir un aviso automático 10 minutos antes de cada llamada en tu PC o teléfono.';
+      btnEnable.classList.remove('hidden');
+    }
+  }
+
+  async function fireDeviceNotification(title, body, leadId = null) {
+    playNotificationSound();
+    showToast(`${title} — ${body}`);
+
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+
+    const options = {
+      body,
+      icon: '/icon.svg',
+      badge: '/icon.svg',
+      tag: leadId ? `leadflow-${leadId}` : 'leadflow-test',
+      renotify: true,
+      requireInteraction: true,
+      data: { leadId },
+    };
+
+    try {
+      if (swRegistration && swRegistration.showNotification) {
+        await swRegistration.showNotification(title, options);
+        return;
+      }
+      const n = new Notification(title, options);
+      n.onclick = () => {
+        window.focus();
+        if (leadId) openProfileModal(leadId);
+        n.close();
+      };
+    } catch {
+      // Fallback already shown via toast + chime
+    }
+  }
+
+  function checkUpcomingLeadNotifications() {
+    const now = Date.now();
+    const notified = getNotifiedKeys();
+
+    for (const lead of leads) {
+      if (lead.callStatus !== 'pendiente') continue;
+      const targetMs = new Date(lead.scheduledAt).getTime();
+      if (Number.isNaN(targetMs)) continue;
+
+      const diffMs = targetMs - now;
+      const diffMin = diffMs / 60000;
+
+      // Trigger when lead is between 0 and 10 minutes away
+      if (diffMin > 0 && diffMin <= NOTIFY_MINUTES_BEFORE) {
+        const key = `${lead.id}_${lead.scheduledAt}`;
+        if (notified.has(key)) continue;
+
+        markNotifiedKey(key);
+        const minsRounded = Math.max(1, Math.round(diffMin));
+        const origin = ORIGIN_META[lead.source] || ORIGIN_META.otro;
+        const timeStr = new Date(lead.scheduledAt).toLocaleTimeString('es-ES', {
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true,
+        });
+
+        fireDeviceNotification(
+          `⏰ En ${minsRounded} min tienes un lead con ${lead.name}`,
+          `Hora: ${timeStr} • ${lead.phone} • ${origin.label}`,
+          lead.id
+        );
+      }
+    }
+  }
+
+  async function requestNotificationPermission() {
+    if (!('Notification' in window)) {
+      showToast('Usa "Agregar a pantalla de inicio" en iPhone o el botón Alarma Calendario.');
+      return;
+    }
+    const result = await Notification.requestPermission();
+    updateNotificationUI();
+    if (result === 'granted') {
+      await fireDeviceNotification(
+        '🔔 Alertas activadas en LeadFlow Coach',
+        'Te avisaremos 10 minutos antes de cada lead agendado.'
+      );
+      checkUpcomingLeadNotifications();
+    } else {
+      showToast('No se otorgó permiso de notificaciones.');
+    }
+  }
+
+  function downloadLeadCalendarAlarm(lead) {
+    const start = new Date(lead.scheduledAt);
+    if (Number.isNaN(start.getTime())) {
+      showToast('Este lead no tiene fecha válida.');
+      return;
+    }
+    const end = new Date(start.getTime() + 30 * 60 * 1000);
+    const fmt = (d) =>
+      d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+    const esc = (s) =>
+      String(s || '')
+        .replace(/\\/g, '\\\\')
+        .replace(/\n/g, '\\n')
+        .replace(/,/g, '\\,')
+        .replace(/;/g, '\\;');
+
+    const origin = ORIGIN_META[lead.source] || ORIGIN_META.otro;
+    const desc = `Teléfono: ${lead.phone}\\nOrigen: ${origin.label}\\nNotas: ${lead.notes || 'Sin notas'}`;
+
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//LeadFlow Coach//ES',
+      'BEGIN:VEVENT',
+      `UID:${lead.id}@leadflow-coach`,
+      `DTSTAMP:${fmt(new Date())}`,
+      `DTSTART:${fmt(start)}`,
+      `DTEND:${fmt(end)}`,
+      `SUMMARY:Llamada Lead: ${esc(lead.name)}`,
+      `DESCRIPTION:${esc(desc)}`,
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      `DESCRIPTION:En 10 minutos tienes un lead con ${esc(lead.name)}`,
+      'TRIGGER:-PT10M',
+      'END:VALARM',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lead-${(lead.name || 'contacto').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.ics`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Alarma de calendario (10 min antes) descargada para ${lead.name}`);
   }
 
   // =========================================================
@@ -1028,6 +1283,21 @@
   function bindEvents() {
     $('btnNewLead').addEventListener('click', () => openLeadForm());
     $('btnEmptyNewLead').addEventListener('click', () => openLeadForm());
+    $('btnNotifications').addEventListener('click', () => {
+      updateNotificationUI();
+      openModal('notificationsModal');
+    });
+    $('btnEnableNotifications').addEventListener('click', requestNotificationPermission);
+    $('btnTestNotification').addEventListener('click', async () => {
+      if ('Notification' in window && Notification.permission === 'default') {
+        await requestNotificationPermission();
+        return;
+      }
+      await fireDeviceNotification(
+        '⏰ En 10 minutos tienes un lead con Marcus Johnson',
+        'Prueba de notificación • +1 (305) 555-0142 • Instagram'
+      );
+    });
     $('btnCheckinNow').addEventListener('click', () => startCheckinFlow(true));
     $('btnOpenCheckinFromBar').addEventListener('click', () => startCheckinFlow(true));
     $('btnExportImport').addEventListener('click', () => openModal('backupModal'));
@@ -1053,7 +1323,7 @@
     document.querySelectorAll('.kpi-card').forEach((card) => {
       card.addEventListener('click', () => {
         const qf = card.dataset.quickFilter;
-        if (qf === 'hot') {
+        if (qf === 'decidido') {
           activeTab = 'all';
           filterStage = 'decidido';
           $('filterStage').value = 'decidido';
@@ -1092,6 +1362,16 @@
     });
 
     $('leadForm').addEventListener('submit', handleLeadFormSubmit);
+    $('leadStage').addEventListener('change', (e) => {
+      $('btnQuickJanDate').classList.toggle('hidden', e.target.value !== 'enero');
+    });
+    $('btnQuickJanDate').addEventListener('click', () => {
+      const now = new Date();
+      const targetYear = now.getMonth() === 0 && now.getDate() <= 2 ? now.getFullYear() : now.getFullYear() + 1;
+      $('leadDate').value = `${targetYear}-01-02`;
+      $('leadTime').value = '10:00';
+      showToast(`Fecha ajustada al 2 de Enero de ${targetYear} (10:00 AM)`);
+    });
     $('btnPrefixUS').addEventListener('click', () => {
       const input = $('leadPhone');
       const val = input.value.trim();
@@ -1133,6 +1413,11 @@
     $('profileCopyPhone').addEventListener('click', () => {
       const lead = leads.find((l) => l.id === activeProfileId);
       if (lead) copyToClipboard(lead.phone, 'Teléfono copiado');
+    });
+
+    $('profileCalendarBtn').addEventListener('click', () => {
+      const lead = leads.find((l) => l.id === activeProfileId);
+      if (lead) downloadLeadCalendarAlarm(lead);
     });
 
     $('profileEditBtn').addEventListener('click', () => {
@@ -1193,7 +1478,7 @@
           scheduledAt: newIso,
           callStatus: 'pendiente',
           priorityReminder: false,
-          stage: lead && lead.stage === 'no_llamado' ? 'recordatorio' : lead.stage,
+          stage: lead && lead.stage === 'no_llamado' ? 'decidido' : lead.stage,
         },
         `Reagendado para ${formatSchedule(newIso)}`
       );
@@ -1258,7 +1543,7 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        ['leadFormModal', 'leadProfileModal', 'backupModal'].forEach((id) => {
+        ['leadFormModal', 'leadProfileModal', 'backupModal', 'notificationsModal'].forEach((id) => {
           if (!$(id).classList.contains('hidden')) closeModal(id);
         });
       }
@@ -1271,8 +1556,14 @@
   async function init() {
     bindEvents();
     renderHeaderDate();
+    await registerServiceWorker();
+    updateNotificationUI();
     await loadLeads();
     renderAll();
+
+    // Check 10-min upcoming notifications immediately and every 15 seconds
+    checkUpcomingLeadNotifications();
+    setInterval(checkUpcomingLeadNotifications, 15 * 1000);
 
     // Every time the user enters the page, automatically ask about overdue pending leads
     setTimeout(() => {
@@ -1283,7 +1574,10 @@
     setInterval(async () => {
       if (useCloudApi && !isAnyModalOpen()) {
         const ok = await fetchCloudLeads(true);
-        if (ok) renderAll();
+        if (ok) {
+          renderAll();
+          checkUpcomingLeadNotifications();
+        }
       } else {
         renderOverdueIndicators();
       }

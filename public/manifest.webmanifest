@@ -2,8 +2,17 @@
   "name": "LeadFlow Coach — Agenda de Leads",
   "short_name": "LeadFlow",
   "description": "Agenda y seguimiento inteligente de leads para setters y coaches",
-  "start_url": ".",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#0b1120",
-  "theme_color": "#0b1120"
+  "theme_color": "#0b1120",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }
