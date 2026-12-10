@@ -4,6 +4,6 @@
   "description": "Agenda y seguimiento inteligente de leads para setters y coaches",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#f6f7fb",
-  "theme_color": "#4f46e5"
+  "background_color": "#0b1120",
+  "theme_color": "#0b1120"
 }
