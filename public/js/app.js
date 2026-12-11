@@ -299,19 +299,25 @@
     };
   }
 
+  function safeIsoDate(val) {
+    if (!val) return new Date().toISOString();
+    const d = new Date(val);
+    return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+  }
+
   function leadToRow(lead) {
     return {
-      id: lead.id || generateId(),
-      name: String(lead.name || '').trim(),
-      scheduled_at: new Date(lead.scheduledAt).toISOString(),
+      id: String(lead.id || generateId()),
+      name: String(lead.name || 'Sin nombre').trim(),
+      scheduled_at: safeIsoDate(lead.scheduledAt || lead.scheduled_at),
       email: String(lead.email || '').trim(),
       phone: String(lead.phone || '').trim(),
       source: String(lead.source || 'ads'),
       stage: String(lead.stage || 'decidido'),
-      call_status: String(lead.callStatus || 'pendiente'),
-      priority_reminder: Boolean(lead.priorityReminder),
+      call_status: String(lead.callStatus || lead.call_status || 'pendiente'),
+      priority_reminder: Boolean(lead.priorityReminder ?? lead.priority_reminder ?? false),
       notes: String(lead.notes || '').trim(),
-      created_at: lead.createdAt ? new Date(lead.createdAt).toISOString() : new Date().toISOString(),
+      created_at: safeIsoDate(lead.createdAt || lead.created_at),
       updated_at: new Date().toISOString(),
     };
   }
@@ -1436,35 +1442,54 @@
     const reader = new FileReader();
     reader.onload = async () => {
       try {
-        const data = JSON.parse(reader.result);
-        if (!Array.isArray(data)) throw new Error('Formato inválido');
+        const parsed = JSON.parse(reader.result);
+        const list = Array.isArray(parsed)
+          ? parsed
+          : Array.isArray(parsed?.leads)
+            ? parsed.leads
+            : null;
+        if (!list) throw new Error('El archivo no contiene una lista de leads.');
+
+        // Deduplicate by id and sanitize rows
+        const byId = new Map();
+        for (const item of list) {
+          if (!item || (!item.name && !item.phone)) continue;
+          const row = leadToRow(item);
+          byId.set(row.id, row);
+        }
+        const validRows = Array.from(byId.values());
+        if (validRows.length === 0) {
+          throw new Error('El archivo no tiene leads válidos para importar.');
+        }
 
         if (useCloudApi) {
           updateSyncBadge('syncing');
-          const validRows = data
-            .filter((item) => item && item.name && item.phone && item.scheduledAt)
-            .map(leadToRow);
-          if (validRows.length === 0) throw new Error('No valid leads');
           const res = await fetch(`${SUPABASE_REST}?on_conflict=id`, {
             method: 'POST',
             headers: getSupabaseHeaders({ Prefer: 'resolution=merge-duplicates,return=representation' }),
             body: JSON.stringify(validRows),
           });
-          if (!res.ok) throw new Error('Cloud import failed');
+          if (!res.ok) {
+            const errText = await res.text();
+            console.error('Supabase import error:', res.status, errText);
+            throw new Error(`Supabase (${res.status}): ${errText.slice(0, 120)}`);
+          }
           await fetchCloudLeads(false);
           closeModal('backupModal');
           renderAll();
-          showToast(`Respaldo importado a la nube (${leads.length} leads en total)`);
+          showToast(`¡Listo! Se importaron ${validRows.length} leads a la nube.`);
         } else {
-          leads = data;
+          leads = validRows.map(rowToLead);
           localStorage.removeItem(DEMO_FLAG_KEY);
           saveLocalCache();
           closeModal('backupModal');
           renderAll();
           showToast(`Se importaron ${leads.length} leads correctamente`);
         }
-      } catch {
-        showToast('No se pudo importar el archivo JSON de respaldo.');
+      } catch (err) {
+        console.error('Import backup failed:', err);
+        updateSyncBadge(useCloudApi ? 'cloud' : 'local');
+        showToast(`Error al importar: ${err.message || 'formato inválido'}`);
       }
     };
     reader.readAsText(file);
