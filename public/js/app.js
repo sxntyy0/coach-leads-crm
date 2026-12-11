@@ -628,13 +628,17 @@
 
   function renderKpis() {
     const now = new Date();
-    const todayCount = leads.filter((l) => isSameDay(new Date(l.scheduledAt), now)).length;
+    const todayCount = leads.filter(
+      (l) => l.callStatus !== 'por_agendar' && isSameDay(new Date(l.scheduledAt), now)
+    ).length;
+    const waitingCount = leads.filter((l) => l.callStatus === 'por_agendar').length;
     const priorityCount = leads.filter((l) => l.priorityReminder || l.callStatus === 'prioritario').length;
     const eneroCount = leads.filter((l) => l.stage === 'enero').length;
     const decididoCount = leads.filter((l) => l.stage === 'decidido').length;
     const completedCount = leads.filter((l) => l.callStatus === 'completada').length;
 
     $('kpiToday').textContent = todayCount;
+    $('kpiWaiting').textContent = waitingCount;
     $('kpiPriority').textContent = priorityCount;
     $('kpiEnero').textContent = eneroCount;
     $('kpiHot').textContent = decididoCount;
@@ -643,6 +647,10 @@
     const priorityKpiCard = document.querySelector('.kpi-card-priority');
     if (priorityKpiCard) {
       priorityKpiCard.classList.toggle('has-items', priorityCount > 0);
+    }
+    const waitingKpiCard = document.querySelector('.kpi-card-waiting');
+    if (waitingKpiCard) {
+      waitingKpiCard.classList.toggle('has-items', waitingCount > 0);
     }
     const eneroKpiCard = document.querySelector('.kpi-card-enero');
     if (eneroKpiCard) {
@@ -707,7 +715,8 @@
 
     return leads
       .filter((lead) => {
-        if (activeTab === 'today' && !isSameDay(new Date(lead.scheduledAt), now)) return false;
+        if (activeTab === 'today' && (lead.callStatus === 'por_agendar' || !isSameDay(new Date(lead.scheduledAt), now))) return false;
+        if (activeTab === 'waiting' && lead.callStatus !== 'por_agendar') return false;
         if (activeTab === 'enero' && lead.stage !== 'enero') return false;
         if (activeTab === 'pending' && lead.callStatus !== 'pendiente') return false;
         if (activeTab === 'priority' && !(lead.priorityReminder || lead.callStatus === 'prioritario')) return false;
@@ -736,7 +745,8 @@
           if (l.priorityReminder || l.callStatus === 'prioritario') return 0;
           if (isLeadOverduePending(l)) return 1;
           if (l.callStatus === 'pendiente') return 2;
-          return 3;
+          if (l.callStatus === 'por_agendar') return 3;
+          return 4;
         };
         const ra = rank(a);
         const rb = rank(b);
@@ -753,6 +763,7 @@
     const tabTitles = {
       all: 'Todos los Leads',
       today: 'Agenda de Hoy',
+      waiting: '⏳ En Espera por Agendar Hora',
       enero: '❄ Lista Especial de Enero (Entrenan en Enero)',
       pending: 'Llamadas Pendientes',
       priority: 'Recordatorios Prioritarios',
@@ -778,17 +789,21 @@
         const overdue = isLeadOverduePending(lead);
         const isPriority = lead.priorityReminder || lead.callStatus === 'prioritario';
         const isCompleted = lead.callStatus === 'completada';
+        const isWaiting = lead.callStatus === 'por_agendar';
         const isEnero = lead.stage === 'enero';
-        const isToday = isSameDay(new Date(lead.scheduledAt), now);
+        const isToday = !isWaiting && isSameDay(new Date(lead.scheduledAt), now);
 
         let scheduleClass = '';
-        let schedulePrefix = '';
-        if (isCompleted) {
+        let scheduleLabel = formatSchedule(lead.scheduledAt);
+        if (isWaiting) {
+          scheduleClass = 'is-waiting';
+          scheduleLabel = '⏳ Por agendar hora';
+        } else if (isCompleted) {
           scheduleClass = 'is-completed';
-          schedulePrefix = '✓ ';
+          scheduleLabel = `✓ ${scheduleLabel}`;
         } else if (overdue || isPriority) {
           scheduleClass = 'is-overdue';
-          schedulePrefix = '⏰ ';
+          scheduleLabel = `⏰ ${scheduleLabel}`;
         } else if (isToday) {
           scheduleClass = 'is-today';
         }
@@ -796,6 +811,7 @@
         const cardClasses = [
           'lead-card',
           isPriority ? 'is-priority' : '',
+          isWaiting ? 'is-waiting' : '',
           isEnero ? 'is-enero' : '',
           overdue ? 'is-overdue' : '',
           isCompleted ? 'is-completed' : '',
@@ -814,7 +830,7 @@
                 </div>
               </div>
               <span class="schedule-pill ${scheduleClass}">
-                ${schedulePrefix}${escapeHtml(formatSchedule(lead.scheduledAt))}
+                ${escapeHtml(scheduleLabel)}
               </span>
             </div>
 
@@ -836,9 +852,11 @@
               </div>
               <div class="lead-footer-right">
                 ${
-                  !isCompleted
-                    ? `<button type="button" class="btn btn-ghost btn-xs" data-action="mark-spoken" data-id="${lead.id}" title="Marcar como hablado">✓ Hablado</button>`
-                    : ''
+                  isWaiting
+                    ? `<button type="button" class="btn btn-primary btn-xs" data-action="quick-reschedule" data-id="${lead.id}">📅 Agendar</button>`
+                    : !isCompleted
+                      ? `<button type="button" class="btn btn-ghost btn-xs" data-action="mark-spoken" data-id="${lead.id}" title="Marcar como hablado">✓ Hablado</button>`
+                      : ''
                 }
                 <button type="button" class="btn btn-outline btn-xs" data-action="open-profile" data-id="${lead.id}">Perfil</button>
               </div>
@@ -881,6 +899,16 @@
   // =========================================================
   // CREATE / EDIT LEAD MODAL
   // =========================================================
+  function syncNoScheduleFields() {
+    const noSchedule = $('leadNoSchedule').checked;
+    $('leadDate').required = !noSchedule;
+    $('leadTime').required = !noSchedule;
+    $('leadDateGroup').classList.toggle('is-disabled-field', noSchedule);
+    $('leadTimeGroup').classList.toggle('is-disabled-field', noSchedule);
+    $('reqDateMark').classList.toggle('hidden', noSchedule);
+    $('reqTimeMark').classList.toggle('hidden', noSchedule);
+  }
+
   function openLeadForm(leadId = null) {
     const form = $('leadForm');
     form.reset();
@@ -892,6 +920,7 @@
       $('btnSaveLead').textContent = 'Guardar Cambios';
       $('leadId').value = lead.id;
       $('leadName').value = lead.name;
+      $('leadNoSchedule').checked = lead.callStatus === 'por_agendar';
       const d = new Date(lead.scheduledAt);
       $('leadDate').value = toLocalDateInput(d);
       $('leadTime').value = toLocalTimeInput(d);
@@ -906,6 +935,7 @@
       $('leadFormTitle').textContent = 'Nuevo Perfil de Lead';
       $('btnSaveLead').textContent = 'Guardar Perfil';
       $('leadId').value = '';
+      $('leadNoSchedule').checked = activeTab === 'waiting';
       const nextHour = new Date();
       nextHour.setMinutes(0, 0, 0);
       nextHour.setHours(nextHour.getHours() + 1);
@@ -916,12 +946,13 @@
       $('btnQuickJanDate').classList.toggle('hidden', $('leadStage').value !== 'enero');
     }
 
+    syncNoScheduleFields();
     openModal('leadFormModal');
     updateInlineDuplicateWarning();
     setTimeout(() => $('leadName').focus(), 40);
   }
 
-  async function saveLeadPayload({ id, name, scheduledAt, phone, email, source, stage, notes }) {
+  async function saveLeadPayload({ id, name, scheduledAt, noSchedule, phone, email, source, stage, notes }) {
     const saveBtn = $('btnSaveLead');
     saveBtn.disabled = true;
 
@@ -931,6 +962,17 @@
         if (prev) {
           const scheduleChanged = prev.scheduledAt !== scheduledAt;
           const isFuture = new Date(scheduledAt).getTime() > Date.now();
+          let nextStatus = prev.callStatus;
+          let nextPriority = prev.priorityReminder;
+
+          if (noSchedule) {
+            nextStatus = 'por_agendar';
+            nextPriority = false;
+          } else if (prev.callStatus === 'por_agendar' || (scheduleChanged && isFuture)) {
+            nextStatus = 'pendiente';
+            nextPriority = false;
+          }
+
           await updateLead(
             id,
             {
@@ -941,8 +983,8 @@
               source,
               stage,
               notes,
-              callStatus: scheduleChanged && isFuture ? 'pendiente' : prev.callStatus,
-              priorityReminder: scheduleChanged && isFuture ? false : prev.priorityReminder,
+              callStatus: nextStatus,
+              priorityReminder: nextPriority,
             },
             `Perfil de ${name} actualizado`
           );
@@ -955,11 +997,11 @@
           email,
           source,
           stage,
-          callStatus: stage === 'no_llamado' ? 'prioritario' : 'pendiente',
-          priorityReminder: stage === 'no_llamado',
+          callStatus: noSchedule ? 'por_agendar' : stage === 'no_llamado' ? 'prioritario' : 'pendiente',
+          priorityReminder: !noSchedule && stage === 'no_llamado',
           notes,
         });
-        showToast(`Lead ${name} agendado`);
+        showToast(noSchedule ? `${name} guardado en espera por agendar` : `Lead ${name} agendado`);
       }
 
       closeModal('leadFormModal');
@@ -990,6 +1032,7 @@
     e.preventDefault();
     const id = $('leadId').value;
     const name = $('leadName').value.trim();
+    const noSchedule = $('leadNoSchedule').checked;
     const dateVal = $('leadDate').value;
     const timeVal = $('leadTime').value;
     const phone = formatUSPhone($('leadPhone').value);
@@ -998,13 +1041,13 @@
     const stage = $('leadStage').value;
     const notes = $('leadNotes').value.trim();
 
-    if (!name || !dateVal || !timeVal || !phone) {
+    if (!name || !phone || (!noSchedule && (!dateVal || !timeVal))) {
       showToast('Completa los campos obligatorios.');
       return;
     }
 
-    const scheduledAt = combineDateTime(dateVal, timeVal);
-    const payload = { id, name, scheduledAt, phone, email, source, stage, notes };
+    const scheduledAt = noSchedule ? new Date().toISOString() : combineDateTime(dateVal, timeVal);
+    const payload = { id, name, scheduledAt, noSchedule, phone, email, source, stage, notes };
 
     // Check for duplicate phone number
     const duplicateLead = findDuplicateLeadByPhone(phone, id);
@@ -1040,8 +1083,10 @@
     $('profileWaLink').href = getWhatsAppUrl(lead);
     $('profileTelLink').href = `tel:+${getPhoneDigitsForLink(lead.phone)}`;
 
-    $('profileScheduleText').textContent = formatSchedule(lead.scheduledAt);
+    $('profileScheduleText').textContent =
+      lead.callStatus === 'por_agendar' ? '⏳ Sin hora todavía' : formatSchedule(lead.scheduledAt);
     const statusLabels = {
+      por_agendar: 'En espera por agendar hora',
       pendiente: isLeadOverduePending(lead) ? 'Hora vencida — Pendiente de confirmar' : 'Llamada pendiente',
       prioritario: 'En Recordatorio Prioritario (por reagendar)',
       completada: 'Llamada completada / Ya hablaron',
@@ -1580,6 +1625,7 @@
     });
 
     $('leadForm').addEventListener('submit', handleLeadFormSubmit);
+    $('leadNoSchedule').addEventListener('change', syncNoScheduleFields);
     $('leadStage').addEventListener('change', (e) => {
       $('btnQuickJanDate').classList.toggle('hidden', e.target.value !== 'enero');
     });
@@ -1635,8 +1681,16 @@
           source: payload.source,
           stage: payload.stage,
           notes: finalNotes,
-          callStatus: payload.stage === 'no_llamado' ? 'prioritario' : (isFuture ? 'pendiente' : existingLead.callStatus),
-          priorityReminder: payload.stage === 'no_llamado' ? true : (isFuture ? false : existingLead.priorityReminder),
+          callStatus: payload.noSchedule
+            ? 'por_agendar'
+            : payload.stage === 'no_llamado'
+              ? 'prioritario'
+              : (isFuture ? 'pendiente' : existingLead.callStatus),
+          priorityReminder: payload.noSchedule
+            ? false
+            : payload.stage === 'no_llamado'
+              ? true
+              : (isFuture ? false : existingLead.priorityReminder),
         }
       );
 
@@ -1754,6 +1808,16 @@
         activeProfileId,
         { callStatus: 'prioritario', priorityReminder: true, stage: 'no_llamado' },
         'Movido a Recordatorios Prioritarios'
+      );
+      openProfileModal(activeProfileId);
+    });
+
+    $('profileMarkWaiting').addEventListener('click', async () => {
+      if (!activeProfileId) return;
+      await updateLead(
+        activeProfileId,
+        { callStatus: 'por_agendar', priorityReminder: false },
+        'Movido a En espera por agendar hora'
       );
       openProfileModal(activeProfileId);
     });

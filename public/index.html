@@ -110,6 +110,16 @@
           </div>
         </button>
 
+        <button type="button" class="kpi-card kpi-card-waiting" data-quick-filter="waiting">
+          <div class="kpi-icon kpi-icon-violet">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          </div>
+          <div class="kpi-body">
+            <span class="kpi-label">Por agendar</span>
+            <strong class="kpi-value" id="kpiWaiting">0</strong>
+          </div>
+        </button>
+
         <button type="button" class="kpi-card kpi-card-priority" data-quick-filter="priority">
           <div class="kpi-icon kpi-icon-amber">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
@@ -171,6 +181,7 @@
         <div class="view-tabs" role="tablist">
           <button type="button" class="tab-btn active" data-tab="all" role="tab">Todos</button>
           <button type="button" class="tab-btn" data-tab="today" role="tab">Hoy</button>
+          <button type="button" class="tab-btn tab-btn-waiting" data-tab="waiting" role="tab">⏳ Por agendar</button>
           <button type="button" class="tab-btn tab-btn-enero" data-tab="enero" role="tab">❄ Enero</button>
           <button type="button" class="tab-btn" data-tab="pending" role="tab">Pendientes</button>
           <button type="button" class="tab-btn" data-tab="priority" role="tab">Prioritarios</button>
@@ -255,13 +266,20 @@
             <input type="text" id="leadName" required placeholder="Ej. Marcus Johnson" autocomplete="off" />
           </div>
 
-          <div class="form-group">
-            <label for="leadDate">Fecha agendada <span class="req">*</span></label>
+          <div class="form-group form-span-2">
+            <label class="no-schedule-toggle">
+              <input type="checkbox" id="leadNoSchedule" />
+              <span><strong>⏳ Aún no agenda hora</strong> — Guardar en modo espera por agendar</span>
+            </label>
+          </div>
+
+          <div class="form-group" id="leadDateGroup">
+            <label for="leadDate">Fecha agendada <span class="req" id="reqDateMark">*</span></label>
             <input type="date" id="leadDate" required />
           </div>
 
-          <div class="form-group">
-            <label for="leadTime">Hora agendada <span class="req">*</span></label>
+          <div class="form-group" id="leadTimeGroup">
+            <label for="leadTime">Hora agendada <span class="req" id="reqTimeMark">*</span></label>
             <input type="time" id="leadTime" required />
           </div>
 
@@ -388,7 +406,8 @@
           <div class="control-actions-row">
             <button type="button" class="btn btn-success btn-sm" id="profileMarkSpoken">Marcar como hablado</button>
             <button type="button" class="btn btn-warning btn-sm" id="profileMarkPriority">Pasar a Recordatorio Prioritario</button>
-            <button type="button" class="btn btn-outline btn-sm" id="profileToggleReschedule">Reagendar hora</button>
+            <button type="button" class="btn btn-outline btn-sm" id="profileMarkWaiting">⏳ Pasar a Por agendar</button>
+            <button type="button" class="btn btn-outline btn-sm" id="profileToggleReschedule">Agendar / Reagendar hora</button>
           </div>
 
           <div class="inline-reschedule hidden" id="profileRescheduleBox">
