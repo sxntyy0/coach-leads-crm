@@ -4,7 +4,9 @@
   const STORAGE_KEY = 'leadflow_coach_leads_v1';
   const DEMO_FLAG_KEY = 'leadflow_coach_demo_active_v1';
   const NOTIFIED_STORAGE_KEY = 'leadflow_notified_keys_v1';
-  const API_BASE = '/api/leads';
+  const SUPABASE_URL = 'https://jltnwhgoefokwgwpxqrn.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_R8DpT-QdJZOxVUe4dZ22JQ_rFKj5tj9';
+  const SUPABASE_REST = `${SUPABASE_URL}/rest/v1/leads`;
   const NOTIFY_MINUTES_BEFORE = 10;
 
   const STAGE_META = {
@@ -266,8 +268,68 @@
   }
 
   // =========================================================
-  // CLOUD API + LOCAL FALLBACK PERSISTENCE
+  // SUPABASE CLOUD API + LOCAL FALLBACK PERSISTENCE
   // =========================================================
+  function getSupabaseHeaders(extra = {}) {
+    const headers = {
+      apikey: SUPABASE_KEY,
+      'Content-Type': 'application/json',
+      ...extra,
+    };
+    if (SUPABASE_KEY.startsWith('eyJ')) {
+      headers.Authorization = `Bearer ${SUPABASE_KEY}`;
+    }
+    return headers;
+  }
+
+  function rowToLead(row) {
+    return {
+      id: row.id,
+      name: row.name,
+      scheduledAt: new Date(row.scheduled_at).toISOString(),
+      email: row.email || '',
+      phone: row.phone,
+      source: row.source || 'ads',
+      stage: row.stage || 'decidido',
+      callStatus: row.call_status || 'pendiente',
+      priorityReminder: Boolean(row.priority_reminder),
+      notes: row.notes || '',
+      createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
+      updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : new Date().toISOString(),
+    };
+  }
+
+  function leadToRow(lead) {
+    return {
+      id: lead.id || generateId(),
+      name: String(lead.name || '').trim(),
+      scheduled_at: new Date(lead.scheduledAt).toISOString(),
+      email: String(lead.email || '').trim(),
+      phone: String(lead.phone || '').trim(),
+      source: String(lead.source || 'ads'),
+      stage: String(lead.stage || 'decidido'),
+      call_status: String(lead.callStatus || 'pendiente'),
+      priority_reminder: Boolean(lead.priorityReminder),
+      notes: String(lead.notes || '').trim(),
+      created_at: lead.createdAt ? new Date(lead.createdAt).toISOString() : new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+  }
+
+  function patchToRow(patch) {
+    const out = { updated_at: new Date().toISOString() };
+    if (patch.name !== undefined) out.name = String(patch.name).trim();
+    if (patch.scheduledAt !== undefined) out.scheduled_at = new Date(patch.scheduledAt).toISOString();
+    if (patch.email !== undefined) out.email = String(patch.email || '').trim();
+    if (patch.phone !== undefined) out.phone = String(patch.phone).trim();
+    if (patch.source !== undefined) out.source = String(patch.source);
+    if (patch.stage !== undefined) out.stage = String(patch.stage);
+    if (patch.callStatus !== undefined) out.call_status = String(patch.callStatus);
+    if (patch.priorityReminder !== undefined) out.priority_reminder = Boolean(patch.priorityReminder);
+    if (patch.notes !== undefined) out.notes = String(patch.notes || '').trim();
+    return out;
+  }
+
   function updateSyncBadge(mode, labelOverride = '') {
     const pill = $('btnSyncCloud');
     const label = $('syncLabel');
@@ -276,7 +338,7 @@
     if (mode === 'cloud') {
       pill.classList.add('is-cloud');
       label.textContent = labelOverride || 'Nube sincronizada';
-      pill.title = 'Conectado a la base de datos en Netlify. Clic para actualizar.';
+      pill.title = 'Conectado a Supabase. Clic para actualizar.';
     } else if (mode === 'syncing') {
       pill.classList.add('is-cloud');
       label.textContent = 'Sincronizando...';
@@ -363,24 +425,29 @@
     ];
   }
 
+  let lastCloudFetchAt = 0;
+
   async function fetchCloudLeads(silent = false) {
-    if (window.location.protocol === 'file:') return false;
     if (isSyncing) return useCloudApi;
     isSyncing = true;
     if (!silent) updateSyncBadge('syncing');
 
     try {
-      const res = await fetch(API_BASE, {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-        cache: 'no-store',
-      });
+      const res = await fetch(
+        `${SUPABASE_REST}?select=*&order=priority_reminder.desc,scheduled_at.asc`,
+        {
+          method: 'GET',
+          headers: getSupabaseHeaders({ Accept: 'application/json' }),
+          cache: 'no-store',
+        }
+      );
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      if (!Array.isArray(data.leads)) throw new Error('Invalid payload');
+      const rows = await res.json();
+      if (!Array.isArray(rows)) throw new Error('Invalid payload');
 
       useCloudApi = true;
-      leads = data.leads;
+      lastCloudFetchAt = Date.now();
+      leads = rows.map(rowToLead);
       saveLocalCache();
       updateSyncBadge('cloud');
       return true;
@@ -395,7 +462,7 @@
     const cloudOk = await fetchCloudLeads(false);
     if (cloudOk) return;
 
-    // Local fallback (when opening file:// directly without Netlify backend)
+    // Local fallback if offline
     useCloudApi = false;
     updateSyncBadge('local');
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -419,17 +486,19 @@
     if (useCloudApi) {
       updateSyncBadge('syncing');
       try {
-        const res = await fetch(API_BASE, {
+        const row = leadToRow(payload);
+        const res = await fetch(SUPABASE_REST, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+          headers: getSupabaseHeaders({ Prefer: 'return=representation' }),
+          body: JSON.stringify(row),
         });
         if (!res.ok) throw new Error('Error al guardar en la nube');
-        const data = await res.json();
-        leads.unshift(data.lead);
+        const createdRows = await res.json();
+        const saved = Array.isArray(createdRows) && createdRows[0] ? rowToLead(createdRows[0]) : rowToLead(row);
+        leads.unshift(saved);
         saveLocalCache();
         updateSyncBadge('cloud');
-        return data.lead;
+        return saved;
       } catch (err) {
         updateSyncBadge('cloud', 'Error al guardar');
         showToast('Error al guardar en la base de datos. Intenta de nuevo.');
@@ -460,21 +529,20 @@
     if (useCloudApi) {
       updateSyncBadge('syncing');
       try {
-        const res = await fetch(`${API_BASE}/${encodeURIComponent(leadId)}`, {
+        const res = await fetch(`${SUPABASE_REST}?id=eq.${encodeURIComponent(leadId)}`, {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(patch),
+          headers: getSupabaseHeaders({ Prefer: 'return=representation' }),
+          body: JSON.stringify(patchToRow(patch)),
         });
         if (!res.ok) throw new Error('Update failed');
-        const data = await res.json();
+        const updatedRows = await res.json();
         const freshIdx = leads.findIndex((l) => l.id === leadId);
-        if (freshIdx !== -1 && data.lead) {
-          leads[freshIdx] = data.lead;
+        if (freshIdx !== -1 && Array.isArray(updatedRows) && updatedRows[0]) {
+          leads[freshIdx] = rowToLead(updatedRows[0]);
           saveLocalCache();
         }
         updateSyncBadge('cloud');
       } catch {
-        // Rollback on failure
         const rollbackIdx = leads.findIndex((l) => l.id === leadId);
         if (rollbackIdx !== -1) leads[rollbackIdx] = prevLead;
         renderAll();
@@ -496,8 +564,9 @@
     if (useCloudApi) {
       updateSyncBadge('syncing');
       try {
-        const res = await fetch(`${API_BASE}/${encodeURIComponent(leadId)}`, {
+        const res = await fetch(`${SUPABASE_REST}?id=eq.${encodeURIComponent(leadId)}`, {
           method: 'DELETE',
+          headers: getSupabaseHeaders(),
         });
         if (!res.ok) throw new Error('Delete failed');
         updateSyncBadge('cloud');
@@ -1372,10 +1441,14 @@
 
         if (useCloudApi) {
           updateSyncBadge('syncing');
-          const res = await fetch(API_BASE, {
+          const validRows = data
+            .filter((item) => item && item.name && item.phone && item.scheduledAt)
+            .map(leadToRow);
+          if (validRows.length === 0) throw new Error('No valid leads');
+          const res = await fetch(`${SUPABASE_REST}?on_conflict=id`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ importLeads: data }),
+            headers: getSupabaseHeaders({ Prefer: 'resolution=merge-duplicates,return=representation' }),
+            body: JSON.stringify(validRows),
           });
           if (!res.ok) throw new Error('Cloud import failed');
           await fetchCloudLeads(false);
@@ -1772,18 +1845,23 @@
       startCheckinFlow(false);
     }, 350);
 
-    // Periodically refresh from cloud DB & update overdue indicators
-    setInterval(async () => {
-      if (useCloudApi && !isAnyModalOpen()) {
-        const ok = await fetchCloudLeads(true);
-        if (ok) {
-          renderAll();
-          checkUpcomingLeadNotifications();
+    // Refresh only when user returns to the tab (at most once every 30s) — zero idle polling!
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState === 'visible' && useCloudApi && !isAnyModalOpen()) {
+        if (Date.now() - lastCloudFetchAt >= 30 * 1000) {
+          const ok = await fetchCloudLeads(true);
+          if (ok) {
+            renderAll();
+            checkUpcomingLeadNotifications();
+          }
         }
-      } else {
-        renderOverdueIndicators();
       }
-    }, 30 * 1000);
+    });
+
+    // Update overdue visual indicators locally every 60s (zero network calls)
+    setInterval(() => {
+      renderOverdueIndicators();
+    }, 60 * 1000);
   }
 
   document.addEventListener('DOMContentLoaded', init);
